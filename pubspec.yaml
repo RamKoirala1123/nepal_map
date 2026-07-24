@@ -1,0 +1,27 @@
+name: nepal_map
+description: >
+  An interactive, customizable map of Nepal for Flutter. Render province or
+  district level maps, handle taps and hover, drop business-location pins,
+  recolor regions, and drive everything from a controller.
+version: 0.1.0
+homepage: https://github.com/your-org/nepal_map
+repository: https://github.com/your-org/nepal_map
+issue_tracker: https://github.com/your-org/nepal_map/issues
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  # This package has no bundled assets - all geometry is compiled directly
+  # into Dart source (lib/src/data/nepal_geo_data.dart) so consumers don't
+  # need to declare or load any asset files themselves.
