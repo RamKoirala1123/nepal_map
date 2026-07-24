@@ -3,7 +3,7 @@ description: >
   An interactive, customizable map of Nepal for Flutter. Render province or
   district level maps, handle taps and hover, drop business-location pins,
   recolor regions, and drive everything from a controller.
-version: 0.1.0
+version: 0.2.0
 homepage: https://github.com/your-org/nepal_map
 repository: https://github.com/your-org/nepal_map
 issue_tracker: https://github.com/your-org/nepal_map/issues

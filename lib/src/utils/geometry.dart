@@ -1,8 +1,6 @@
 import 'dart:ui';
 
-/// Ray-casting point-in-polygon test. Used as a fast pre-filter / fallback
-/// for hit-testing; the painter primarily relies on `Path.contains` but this
-/// is kept for callers who only have raw point lists (e.g. tests).
+/// Ray-casting point-in-polygon test.
 bool pointInPolygon(Offset point, List<Offset> polygon) {
   bool inside = false;
   final n = polygon.length;
@@ -17,7 +15,6 @@ bool pointInPolygon(Offset point, List<Offset> polygon) {
   return inside;
 }
 
-/// Builds a closed [Path] from a polygon's vertex list.
 Path pathFromPoints(List<Offset> points) {
   final path = Path();
   if (points.isEmpty) return path;
@@ -29,23 +26,24 @@ Path pathFromPoints(List<Offset> points) {
   return path;
 }
 
-/// The "fit contain" scale + centering offset used to draw the fixed-size
-/// map artwork into an arbitrary [size]. Shared by the painter (to
-/// transform the canvas) and the widget (to invert pointer coordinates for
-/// hit-testing), so they can never drift out of sync.
+/// Fit-contain transform for drawing map artwork into [size].
 class MapFitTransform {
   const MapFitTransform(this.scale, this.dx, this.dy);
   final double scale;
   final double dx;
   final double dy;
 
-  /// Converts a point in the widget's local coordinate space into
-  /// map-artwork coordinate space (i.e. the inverse of the canvas
-  /// translate+scale applied during painting).
   Offset toMapSpace(Offset localPoint) {
     return Offset(
       (localPoint.dx - dx) / scale,
       (localPoint.dy - dy) / scale,
+    );
+  }
+
+  Offset toLocalSpace(Offset mapPoint) {
+    return Offset(
+      mapPoint.dx * scale + dx,
+      mapPoint.dy * scale + dy,
     );
   }
 }

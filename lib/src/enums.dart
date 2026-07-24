@@ -7,6 +7,23 @@ enum MapLevel {
   district,
 }
 
-/// What triggered a selection change, passed back in some callbacks so you
-/// can distinguish a user tap from a programmatic `controller.select(...)`.
-enum SelectionSource { tap, programmatic }
+/// What triggered a selection change.
+enum SelectionSource { tap, programmatic, search }
+
+/// How multiple regions can be selected.
+enum SelectionMode {
+  /// Only one region at a time.
+  single,
+
+  /// Tap toggles regions in/out of the selection set.
+  multiple,
+}
+
+/// Visual grouping strategy when rendering districts.
+enum DistrictColorMode {
+  /// Flat default fill for every district.
+  flat,
+
+  /// Subtle per-province shades (recommended default).
+  byProvince,
+}

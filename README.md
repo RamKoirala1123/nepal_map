@@ -1,32 +1,32 @@
 # nepal_map
 
 An interactive, customizable map of Nepal for Flutter. Render **province**
-or **district** level maps, handle taps and hover, drop business-location
-pins, recolor regions individually or as a whole palette, and drive
+or **district** level maps, handle taps and hover, zoom & pan, search &
+focus, heatmaps, business coverage highlights, markers, and drive
 everything from a `NepalMapController`.
-
-![screenshot placeholder](https://via.placeholder.com/800x400?text=nepal_map)
 
 ## Features
 
-- 🗺️ **Two levels of detail** — 7 provinces or 77 districts, toggle at runtime.
-- 👆 **Tap to select** — get a callback with the region id; open your own
-  bottom sheet, side panel, dialog, whatever.
-- 🖱️ **Hover tooltips** on desktop/web, showing the region name.
-- 📍 **Markers/pins** anchored to a district or province — perfect for
-  "where we operate" business location screens.
-- 🎨 **Fully custom colors** — global palette via `NepalMapStyle`, or
-  per-region overrides (e.g. a sales-by-district choropleth).
-- ⚡ Pure `CustomPainter` rendering, no image assets, no network calls.
-- 🧩 Province outlines are computed at runtime as the geometric union of
-  their districts — see "Correcting district names" below for why that
-  matters.
+- **77 districts & 7 provinces** — toggle at runtime, with bundled real names and metadata
+- **Interactive selection** — single or multi-select, tap callbacks, bottom sheets, navigation
+- **Province shading** — districts grouped visually by province (subtle grey tones by default)
+- **Hover tooltips** — desktop/web with custom `tooltipBuilder`
+- **Zoom & pan** — pinch/scroll via `InteractiveViewer`, reset view button
+- **Search & focus** — `searchDistricts()` + `focusOn()` with camera animation
+- **Heatmap mode** — `applyHeatmap()` for population, sales, election results, etc.
+- **Business coverage** — `highlightCoverage()` for branch/delivery/ISP maps
+- **Markers** — pins anchored to districts or provinces
+- **Custom data layer** — attach arbitrary data per district for dashboards
+- **Built-in metadata** — population, area, headquarters, lat/lng for every district
+- **Accessibility** — semantic labels, keyboard-friendly zoom reset
+- **Fully customizable** — colors, borders, animations, province palette
+- **Pure CustomPainter** — no image assets, no network calls
 
 ## Install
 
 ```yaml
 dependencies:
-  nepal_map: ^0.1.0
+  nepal_map: ^0.2.0
 ```
 
 ```dart
@@ -37,9 +37,8 @@ import 'package:nepal_map/nepal_map.dart';
 
 ```dart
 NepalMap(
-  level: MapLevel.province,
+  level: MapLevel.district,
   onTap: (id, level) {
-    // id is a province id like 'bagmati', or a district id like 'district_12'
     showModalBottomSheet(
       context: context,
       builder: (_) => Text(id),
@@ -48,63 +47,52 @@ NepalMap(
 )
 ```
 
-## Use case 1 — "Where we operate" business locations
+## Use case — Business coverage map
 
 ```dart
-final controller = NepalMapController(
-  level: MapLevel.district,
-  multiSelect: true,
-  initialSelection: ['district_1', 'district_15', 'district_40'],
-)..setMarkers([
-    NepalMapMarker.onDistrict('district_1', id: 'm1', label: 'Flagship Store'),
-    NepalMapMarker.onDistrict('district_15', id: 'm2', label: 'Warehouse'),
-    NepalMapMarker.onDistrict('district_40', id: 'm3', label: 'Regional Office'),
+final controller = NepalMapController(level: MapLevel.district)
+  ..highlightCoverage(
+    ['district_24', 'district_22', 'district_34'], // Kathmandu, Lalitpur, Chitwan
+    color: const Color(0xFF34D399),
+  )
+  ..setMarkers([
+    NepalMapMarker.onDistrict('district_24', id: 'hq', label: 'Head Office'),
   ]);
 
-NepalMap(
-  controller: controller,
-  enableSelection: false, // markers/highlight are data-driven, not user-tapped
-  onMarkerTap: (m) => print('Tapped ${m.label}'),
-)
+NepalMap(controller: controller, enableSelection: false);
 ```
 
-## Use case 2 — Interactive selection with a bottom sheet
+## Use case — Population heatmap
 
 ```dart
-NepalMap(
-  level: MapLevel.district,
-  onTap: (districtId, level) {
-    showModalBottomSheet(
-      context: context,
-      builder: (_) => DistrictInfoSheet(districtId: districtId),
-    );
-  },
-)
+controller.applyHeatmap({
+  for (final m in kNepalDistrictMetadata)
+    m.id: m.population.toDouble(),
+}, low: const Color(0xFFEFF6FF), high: const Color(0xFF1E40AF));
 ```
 
-## Use case 3 — Custom colors / choropleth
+## Use case — Search & focus
 
 ```dart
-final controller = NepalMapController(level: MapLevel.province)
-  ..setRegionColor('bagmati', Colors.teal)
-  ..setRegionColor('koshi', Colors.amber);
-
-NepalMap(
-  controller: controller,
-  style: const NepalMapStyle(
-    defaultFillColor: Color(0xFFB8BCC4), // the "greyish" default
-    selectedFillColor: Colors.indigo,
-    borderColor: Color(0xFF6B7280),
-  ),
-)
+final results = controller.searchDistricts('pokhara');
+if (results.isNotEmpty) {
+  controller.focusOn(results.first.id); // selects + zooms camera
+}
 ```
 
-Set colors dynamically from data, e.g. darker = more sales:
+## Use case — Custom district data
+
+```dart
+controller.attachData('district_24', {'sales': 120000, 'growth': 0.12});
+final stats = controller.dataOf<Map<String, dynamic>>('district_24');
+```
+
+## Use case — Election / choropleth
 
 ```dart
 controller.setRegionColors({
-  for (final row in salesByDistrict)
-    row.districtId: Colors.blue.withOpacity(row.normalizedSales),
+  for (final row in electionResults)
+    row.districtId: row.partyColor,
 });
 ```
 
@@ -112,82 +100,69 @@ controller.setRegionColors({
 
 | Class | Purpose |
 |---|---|
-| `NepalMap` | The widget. Renders and hit-tests the map. |
-| `NepalMapController` | Selection, hover, colors, markers, name overrides. `ChangeNotifier`, so you can also watch it with `context.watch` via `ListenableBuilder`/`AnimatedBuilder` if you keep it outside the widget. |
-| `NepalMapStyle` | Every color/stroke-width/text-style knob. |
-| `NepalMapMarker` | A pin anchored to a district, province, or explicit point. |
-| `NepalDistrict` / `NepalProvince` | Read-only region data (id, name, polygon/anchor). |
-| `MapLevel` | `province` \| `district`. |
+| `NepalMap` | The widget — rendering, gestures, zoom, tooltips |
+| `NepalMapController` | Selection, hover, heatmap, search, markers, data |
+| `NepalMapStyle` | Colors, borders, animation durations, province palette |
+| `DistrictMetadata` | Population, area, HQ, coordinates per district |
+| `DistrictData<T>` | Typed wrapper for attaching custom payloads |
+| `NepalMapMarker` | Pin anchored to district, province, or point |
+| `MapLevel` | `province` \| `district` |
+| `SelectionMode` | `single` \| `multiple` |
+| `DistrictColorMode` | `flat` \| `byProvince` |
 
-`enableSelection: false` on `NepalMap` lets you use taps purely as an
-"open a sheet" trigger without visually highlighting the tapped region —
-useful when you're driving the highlight yourself (use case 1 above).
-
-## ⚠️ Important: about district names
-
-The source artwork this package's geometry was extracted from does **not**
-carry real district names or province assignments in its metadata — only
-the 7 official province names/positions were present. Because of that:
-
-- **District shapes are geographically accurate** (all 77 polygons, traced
-  directly from the source map).
-- **District `name` fields ship as placeholders**: `'District 1'`,
-  `'District 2'`, … `'District 77'`. The `id` fields (`district_1` etc.)
-  are stable and safe to use as keys even before you assign real names.
-- **`provinceId` on each district is a best-effort heuristic** (nearest
-  province-label distance), not verified ground truth. It's reasonable but
-  not guaranteed correct along province borders.
-
-### Correcting district names
-
-Do this once, at app startup, before you rely on names:
+### Controller highlights
 
 ```dart
-controller.applyNameOverrides({
-  'district_1': 'Kathmandu',
-  'district_2': 'Lalitpur',
-  'district_3': 'Bhaktapur',
-  // ...
-}, provinceOverrides: {
-  'district_1': 'bagmati',
-  'district_2': 'bagmati',
-  'district_3': 'bagmati',
-});
+controller.select('district_24');
+controller.selectProvince('bagmati');
+controller.setDisabled(['district_62']); // Humla — no interaction
+controller.clearSelection();
+controller.applyHeatmap(values);
+controller.highlightCoverage(ids);
+controller.searchDistricts('morang');
+controller.focusOn('district_24');
+controller.findDistrict('kathmandu'); // by slug
 ```
 
-This is a plain runtime API call — no build step, no regenerating files.
-Correcting `provinceOverrides` also automatically fixes that province's
-outline shape in `MapLevel.province` mode, since province polygons are
-computed as the union of their member districts.
+## District names & metadata
 
-To figure out which placeholder id is which real district, the easiest
-approach is visual: run the example app, switch to district mode, tap
-each region, and note its `district_N` id against a reference map — or
-render `showLabels: true` with district ids as a temporary name map to
-see them all on-screen at once.
+All 77 districts ship with **real English names**, Nepali names, province
+assignments, 2021 census population, area, and geographic coordinates —
+applied automatically via bundled metadata.
 
-### Regenerating geometry from the source SVG
+Lookup tables:
 
-If you want to re-derive the data (different simplification tolerance, a
-different source map, etc.), see `tool/`:
+```dart
+kNepalDistrictMetadata          // List<DistrictMetadata>
+kNepalDistrictMetadataById      // Map by district_1..district_77
+kNepalDistrictMetadataBySlug    // Map by kathmandu, jhapa, etc.
+```
+
+To override names at runtime (e.g. after updating geometry):
+
+```dart
+controller.applyNameOverrides({'district_1': 'Custom Name'});
+```
+
+## Regenerating geometry
+
+Your SVG is stored at `tool/source_map.svg`. To re-derive geometry:
 
 ```bash
-python3 tool/extract_geo_data.py     # source_map.svg -> nepal_geo_data.json
-python3 tool/generate_dart_data.py   # nepal_geo_data.json -> lib/src/data/nepal_geo_data.dart
+python tool/extract_geo_data.py
+python tool/generate_dart_data.py
+python tool/generate_metadata.py
 ```
 
-Requires `numpy`, `Pillow`, and `scikit-image` (`pip install numpy pillow
-scikit-image`). You do **not** need to run this to use the package or to
-correct names — that's runtime-only via `applyNameOverrides`.
+Requires `numpy`, `Pillow`, `scikit-image`.
 
-## Notes
+## Default appearance
 
-- Marker icons use `Icons.*` (Material Icons), so the consuming app needs
-  `uses-material-design: true` in its `pubspec.yaml` — this is the default
-  for nearly all Flutter apps.
-- All geometry is compiled directly into Dart source
-  (`lib/src/data/nepal_geo_data.dart`); there are no bundled asset files
-  and nothing to declare in your `pubspec.yaml`'s `flutter:` section.
+- Grey-toned map with province-shaded districts
+- White borders between districts
+- Smooth hover/selection color animations
+- Accent blue selected state
+- Fully overridable via `NepalMapStyle`
 
 ## License
 

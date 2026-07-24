@@ -9,6 +9,13 @@ void main() {
     expect(controller.districts.length, 77);
   });
 
+  test('bundled metadata covers all districts with real names', () {
+    final controller = NepalMapController();
+    expect(kNepalDistrictMetadata.length, 77);
+    expect(controller.district('district_24')!.name, 'Kathmandu');
+    expect(controller.metadata('district_24')!.population, greaterThan(0));
+  });
+
   test('every district references a valid province id', () {
     final controller = NepalMapController();
     final provinceIds = controller.provinces.map((p) => p.id).toSet();
@@ -28,7 +35,7 @@ void main() {
   });
 
   test('applyNameOverrides updates name and invalidates province cache', () {
-    final controller = NepalMapController();
+    final controller = NepalMapController(applyBundledMetadata: false);
     final before = controller.provincePath('bagmati').getBounds();
     controller.applyNameOverrides(
       {'district_1': 'Kathmandu'},
@@ -36,23 +43,61 @@ void main() {
     );
     expect(controller.district('district_1')!.name, 'Kathmandu');
     final after = controller.provincePath('bagmati').getBounds();
-    // Bounds object identity differs even if geometry ends up the same,
-    // proving the cache was invalidated and rebuilt.
     expect(identical(before, after), isFalse);
   });
 
-  test('select respects multiSelect flag', () {
-    final single = NepalMapController();
+  test('select respects selection mode', () {
+    final single = NepalMapController(applyBundledMetadata: false);
     single.select('district_1');
     single.select('district_2');
     expect(single.selectedIds, {'district_2'});
 
-    final multi = NepalMapController(multiSelect: true);
+    final multi = NepalMapController(
+      selectionMode: SelectionMode.multiple,
+      applyBundledMetadata: false,
+    );
     multi.select('district_1');
     multi.select('district_2');
     expect(multi.selectedIds, {'district_1', 'district_2'});
-    multi.select('district_1'); // toggles off
+    multi.select('district_1');
     expect(multi.selectedIds, {'district_2'});
+  });
+
+  test('searchDistricts finds by name and slug', () {
+    final controller = NepalMapController();
+    expect(
+      controller.searchDistricts('kathmandu').map((d) => d.name),
+      contains('Kathmandu'),
+    );
+    expect(
+      controller.findDistrict('jhapa')?.name,
+      'Jhapa',
+    );
+  });
+
+  test('applyHeatmap assigns colors by value', () {
+    final controller = NepalMapController(applyBundledMetadata: false);
+    controller.applyHeatmap({
+      'district_1': 0,
+      'district_2': 100,
+    });
+    expect(controller.isHeatmapActive, isTrue);
+    expect(controller.colorOf('district_1'), isNotNull);
+    expect(controller.colorOf('district_2'), isNotNull);
+  });
+
+  test('highlightCoverage selects and colors districts', () {
+    final controller = NepalMapController(applyBundledMetadata: false);
+    controller.highlightCoverage(['district_1', 'district_2']);
+    expect(controller.selectedIds, {'district_1', 'district_2'});
+    expect(controller.colorOf('district_1'), isNotNull);
+  });
+
+  test('disabled districts cannot be selected', () {
+    final controller = NepalMapController(applyBundledMetadata: false);
+    controller.setDisabled(['district_1']);
+    controller.select('district_1');
+    expect(controller.selectedIds, isEmpty);
   });
 
   testWidgets('NepalMap renders without throwing', (tester) async {
@@ -72,7 +117,10 @@ void main() {
 
   testWidgets('tapping a province calls onTap with its id', (tester) async {
     String? tappedId;
-    final controller = NepalMapController(level: MapLevel.province);
+    final controller = NepalMapController(
+      level: MapLevel.province,
+      applyBundledMetadata: false,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -81,15 +129,13 @@ void main() {
             height: 300,
             child: NepalMap(
               controller: controller,
+              enableZoomPan: false,
               onTap: (id, level) => tappedId = id,
             ),
           ),
         ),
       ),
     );
-    // Tap somewhere near the middle of the rendered map; exact region hit
-    // depends on the fit-to-box transform, so we just assert *a* region
-    // was resolved rather than a specific one.
     await tester.tapAt(const Offset(200, 150));
     await tester.pump();
     expect(tappedId, isNotNull);

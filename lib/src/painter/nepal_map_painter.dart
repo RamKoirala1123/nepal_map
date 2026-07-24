@@ -5,21 +5,27 @@ import '../enums.dart';
 import '../models/nepal_map_style.dart';
 import '../utils/geometry.dart';
 
-/// Paints districts or provinces (per `controller.level`), region fills for
-/// default/hover/selected states, borders, optional always-on name labels,
-/// and marker pins.
+/// Paints districts or provinces, hover/selection states, borders, labels, markers.
 class NepalMapPainter extends CustomPainter {
   NepalMapPainter({
     required this.controller,
     required this.style,
     required this.showLabels,
     required this.showMarkers,
+    this.selectionT = 1.0,
+    this.hoverT = 1.0,
   }) : super(repaint: controller);
 
   final NepalMapController controller;
   final NepalMapStyle style;
   final bool showLabels;
   final bool showMarkers;
+
+  /// Animated blend for selection (`0` = resting, `1` = fully selected).
+  final double selectionT;
+
+  /// Animated blend for hover (`0` = resting, `1` = fully hovered).
+  final double hoverT;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -54,6 +60,7 @@ class NepalMapPainter extends CustomPainter {
       final path = controller.districtPath(d.id);
       fill.color = _fillColorFor(d.id);
       canvas.drawPath(path, fill);
+
       canvas.drawPath(
         path,
         controller.isSelected(d.id) ? selectedBorder : border,
@@ -72,7 +79,7 @@ class NepalMapPainter extends CustomPainter {
     final border = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = style.provinceBorderWidth / scale
-      ..color = style.borderColor;
+      ..color = style.provinceBorderColor;
     final selectedBorder = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = style.selectedBorderWidth / scale
@@ -96,16 +103,28 @@ class NepalMapPainter extends CustomPainter {
   }
 
   Color _fillColorFor(String id) {
+    if (controller.isDisabled(id)) return style.disabledFillColor;
+
     final override = controller.colorOf(id);
-    if (override != null) return override;
-    if (controller.isSelected(id)) return style.selectedFillColor;
-    if (controller.hoveredId == id) return style.hoverFillColor;
-    return style.defaultFillColor;
+    if (override != null && controller.isHeatmapActive) return override;
+    if (override != null && !controller.isSelected(id) && controller.hoveredId != id) {
+      return override;
+    }
+
+    final base = controller.baseFillColor(id, style);
+    var color = base;
+
+    if (controller.isSelected(id)) {
+      color = Color.lerp(base, style.selectedFillColor, selectionT) ?? base;
+    } else if (controller.hoveredId == id) {
+      color = Color.lerp(base, style.hoverFillColor, hoverT) ?? base;
+    } else if (override != null) {
+      color = override;
+    }
+
+    return color;
   }
 
-  /// Draws [text] centered at [at] (in map-local/canvas-scaled space) at a
-  /// constant on-screen size, by locally un-doing the ambient canvas
-  /// `scale` for just this text run.
   void _drawLabel(
     Canvas canvas,
     Offset at,
@@ -131,8 +150,7 @@ class NepalMapPainter extends CustomPainter {
       final color = m.color ?? style.markerColor;
       final r = m.size / 2 / scale;
 
-      // ignore: deprecated_member_use
-      final shadow = Paint()..color = Colors.black.withOpacity(0.25);
+      final shadow = Paint()..color = const Color(0x40000000);
       canvas.drawCircle(pos + Offset(0, r * 0.15), r * 1.05, shadow);
 
       final pin = Paint()..color = color;
@@ -155,10 +173,6 @@ class NepalMapPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      // pos is translated while the canvas is still at the ambient map
-      // scale; scaling by 1/scale afterwards makes everything drawn from
-      // here on out 1:1 screen pixels, so iconPainter's own width/height
-      // (already in screen px) need no further scale correction.
       canvas.save();
       canvas.translate(pos.dx, pos.dy);
       canvas.scale(1 / scale, 1 / scale);
@@ -184,6 +198,8 @@ class NepalMapPainter extends CustomPainter {
   bool shouldRepaint(covariant NepalMapPainter oldDelegate) {
     return oldDelegate.style != style ||
         oldDelegate.showLabels != showLabels ||
-        oldDelegate.showMarkers != showMarkers;
+        oldDelegate.showMarkers != showMarkers ||
+        oldDelegate.selectionT != selectionT ||
+        oldDelegate.hoverT != hoverT;
   }
 }
