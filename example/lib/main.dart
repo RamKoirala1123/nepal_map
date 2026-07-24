@@ -30,6 +30,7 @@ class _HomePageState extends State<HomePage> {
     final pages = [
       const BusinessLocationsDemo(),
       const InteractiveSelectionDemo(),
+      const SearchAndHeatmapDemo(),
       const CustomColorsDemo(),
     ];
     return Scaffold(
@@ -39,8 +40,9 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.store), label: 'Locations'),
+          NavigationDestination(icon: Icon(Icons.store), label: 'Coverage'),
           NavigationDestination(icon: Icon(Icons.touch_app), label: 'Select'),
+          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
           NavigationDestination(icon: Icon(Icons.palette), label: 'Colors'),
         ],
       ),
@@ -48,8 +50,6 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-/// USE CASE 1 — "We're present here": a business shows the districts it
-/// operates in, with a pin dropped on each, and those districts highlighted.
 class BusinessLocationsDemo extends StatefulWidget {
   const BusinessLocationsDemo({super.key});
   @override
@@ -59,14 +59,11 @@ class BusinessLocationsDemo extends StatefulWidget {
 class _BusinessLocationsDemoState extends State<BusinessLocationsDemo> {
   late final NepalMapController _controller;
 
-  // Pretend "branch" data. In a real app this would come from your backend,
-  // keyed by district id (district_1..district_77 until you supply real
-  // names via applyNameOverrides).
   final _branches = const [
-    ('district_1', 'Flagship Store'),
-    ('district_15', 'Warehouse & Depot'),
-    ('district_40', 'Regional Office'),
-    ('district_60', 'Partner Outlet'),
+    ('district_24', 'Kathmandu HQ'),
+    ('district_22', 'Lalitpur Branch'),
+    ('district_34', 'Chitwan Hub'),
+    ('district_52', 'Rupandehi Office'),
   ];
 
   @override
@@ -74,9 +71,12 @@ class _BusinessLocationsDemoState extends State<BusinessLocationsDemo> {
     super.initState();
     _controller = NepalMapController(
       level: MapLevel.district,
-      multiSelect: true,
-      initialSelection: _branches.map((b) => b.$1).toList(),
-    )..setMarkers([
+      selectionMode: SelectionMode.multiple,
+    )..highlightCoverage(
+        _branches.map((b) => b.$1),
+        color: const Color(0xFF34D399),
+      )
+      ..setMarkers([
         for (final b in _branches)
           NepalMapMarker.onDistrict(
             b.$1,
@@ -100,8 +100,7 @@ class _BusinessLocationsDemoState extends State<BusinessLocationsDemo> {
         const Padding(
           padding: EdgeInsets.all(12),
           child: Text(
-            'Districts where we operate are highlighted with a pin. '
-            'Great for "store locator" / "where we are present" screens.',
+            'Highlight districts where you operate — banks, delivery, ISPs, NGOs.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -110,11 +109,10 @@ class _BusinessLocationsDemoState extends State<BusinessLocationsDemo> {
             padding: const EdgeInsets.all(16),
             child: NepalMap(
               controller: _controller,
-              showMarkers: true,
-              enableSelection: false, // markers/highlight are data-driven
+              enableSelection: false,
               onMarkerTap: (m) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${m.label} — tap to view details')),
+                  SnackBar(content: Text('${m.label}')),
                 );
               },
             ),
@@ -125,8 +123,6 @@ class _BusinessLocationsDemoState extends State<BusinessLocationsDemo> {
   }
 }
 
-/// USE CASE 2 — Tap a district to open a bottom sheet with information
-/// about it (population, notes, whatever your app needs).
 class InteractiveSelectionDemo extends StatefulWidget {
   const InteractiveSelectionDemo({super.key});
   @override
@@ -151,6 +147,7 @@ class _InteractiveSelectionDemoState extends State<InteractiveSelectionDemo> {
   }
 
   void _openSheet(String id, MapLevel level) {
+    final meta = _controller.metadata(id);
     final name = level == MapLevel.district
         ? _controller.district(id)?.name
         : _controller.province(id)?.name;
@@ -163,9 +160,12 @@ class _InteractiveSelectionDemoState extends State<InteractiveSelectionDemo> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(name ?? id, style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            const Text('Plug in whatever info you want here: population, '
-                'branch details, weather, a "view report" button, etc.'),
+            if (meta != null) ...[
+              const SizedBox(height: 8),
+              Text('Population: ${meta.population.toStringAsFixed(0)}'),
+              Text('Area: ${meta.areaKm2.toStringAsFixed(0)} km²'),
+              Text('Province: ${meta.provinceId}'),
+            ],
           ],
         ),
       ),
@@ -197,7 +197,6 @@ class _InteractiveSelectionDemoState extends State<InteractiveSelectionDemo> {
             child: NepalMap(
               controller: _controller,
               onTap: _openSheet,
-              showHoverTooltip: true,
             ),
           ),
         ),
@@ -206,8 +205,89 @@ class _InteractiveSelectionDemoState extends State<InteractiveSelectionDemo> {
   }
 }
 
-/// USE CASE 3 — Full color customization: swap the palette, or color
-/// individual regions programmatically (e.g. a choropleth of sales data).
+class SearchAndHeatmapDemo extends StatefulWidget {
+  const SearchAndHeatmapDemo({super.key});
+  @override
+  State<SearchAndHeatmapDemo> createState() => _SearchAndHeatmapDemoState();
+}
+
+class _SearchAndHeatmapDemoState extends State<SearchAndHeatmapDemo> {
+  late final NepalMapController _controller;
+  final _search = TextEditingController();
+  bool _heatmap = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = NepalMapController(level: MapLevel.district);
+    _applyHeatmap();
+  }
+
+  void _applyHeatmap() {
+    _controller.applyHeatmap({
+      for (final m in kNepalDistrictMetadata)
+        m.id: m.population.toDouble(),
+    }, low: const Color(0xFFEFF6FF), high: const Color(0xFF1E40AF));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SearchBar(
+            controller: _search,
+            hintText: 'Search district (e.g. Kathmandu, Jhapa)',
+            onSubmitted: (q) {
+              final results = _controller.searchDistricts(q, limit: 1);
+              if (results.isEmpty) return;
+              _controller.focusOn(results.first.id);
+            },
+            trailing: [
+              IconButton(
+                icon: const Icon(Icons.search),
+                onPressed: () {
+                  final results =
+                      _controller.searchDistricts(_search.text, limit: 1);
+                  if (results.isNotEmpty) {
+                    _controller.focusOn(results.first.id);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        SwitchListTile(
+          title: const Text('Population heatmap'),
+          value: _heatmap,
+          onChanged: (v) => setState(() {
+            _heatmap = v;
+            if (v) {
+              _applyHeatmap();
+            } else {
+              _controller.clearAllRegionColors();
+            }
+          }),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: NepalMap(controller: _controller, enableSelection: false),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class CustomColorsDemo extends StatefulWidget {
   const CustomColorsDemo({super.key});
   @override
